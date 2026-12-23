@@ -16,10 +16,11 @@ import { MemoryStore, MemoryStoreError } from './lib/store.js'
 import { loadMemoryEngine, ENGINE_PACKAGE } from './lib/engine.js'
 import {
   projectMemoryRoot, linkProjectToPool, unlinkProjectFromPool, projectUsesPool,
-  ProjectLinkError,
+  ProjectLinkError, materializePoolMembers,
 } from './lib/project-links.js'
 import { accessDetails, revokeWorkspaceGrants, AccessError } from './lib/access.js'
 import { createApiHandler, API_PREFIX } from './lib/http.js'
+import { trackNativeUninstall, removeOwnedPath } from './lib/uninstall.js'
 
 export const name = 'project-memory'
 export const inject = ['webServer', 'sessionLogDeepSeek', 'workspaceRegistry']
@@ -51,6 +52,7 @@ function normalizeTitle(value) {
 }
 
 export async function apply(ctx, config = {}) {
+  const cleanupOnUninstall = trackNativeUninstall(ctx, '@local/dsh-project-memory')
   const logger = ctx.logger ?? null
   const dshHome = resolveDshHome()
   const dataDir = typeof config.stateDir === 'string' && config.stateDir.trim() !== ''
@@ -537,4 +539,19 @@ export async function apply(ctx, config = {}) {
     }),
     'project-memory: authenticated local API',
   )
+
+  ctx.effect(() => async () => {
+    if (!cleanupOnUninstall()) return
+    // A project linked to the shared pool would be left with a dangling
+    // junction if the pool were simply deleted. Give each linked project a
+    // real copy first; only then remove the plugin's policy, backup and pool.
+    materializePoolMembers({
+      workspacePaths: workspaceList().map(workspace => workspace.path),
+      poolRoot: sharedPoolRoot,
+    })
+    await removeOwnedPath(dataDir)
+    // Custom state/pool locations may live outside the default data directory.
+    await removeOwnedPath(stateFile)
+    await removeOwnedPath(sharedPoolRoot)
+  }, 'project-memory: restore shared memories and remove plugin data on native uninstall')
 }

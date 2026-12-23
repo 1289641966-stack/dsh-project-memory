@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-project-memory",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Project memory boundaries for DeepSeek Harness: gate optional session-log upload and control how dsh-ai-for-memory shares memory across projects and conversations.",
   "type": "module",

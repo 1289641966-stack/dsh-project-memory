@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import {
   effectivelyEmpty, linkProjectToPool, unlinkProjectFromPool, projectUsesPool,
-  projectMemoryRoot, ProjectLinkError,
+  projectMemoryRoot, ProjectLinkError, materializePoolMembers,
 } from '../lib/project-links.js'
 
 function fixture(t) {
@@ -91,4 +91,26 @@ test('a symlink to some other directory is refused', t => {
     () => linkProjectToPool({ workspacePath: c, poolRoot: f.poolRoot, backupRoot: f.backupRoot, workspaceId: 'c' }),
     error => error instanceof ProjectLinkError && error.code === 'LINK_CONFLICT',
   )
+})
+
+test('native uninstall materializes the pool into each project before the pool disappears', t => {
+  const f = fixture(t)
+  const a = f.project('a')
+  const b = f.project('b')
+  linkProjectToPool({ workspacePath: a, poolRoot: f.poolRoot, backupRoot: f.backupRoot, workspaceId: 'a' })
+  linkProjectToPool({ workspacePath: b, poolRoot: f.poolRoot, backupRoot: f.backupRoot, workspaceId: 'b' })
+  fs.mkdirSync(path.join(f.poolRoot, 'sessions'), { recursive: true })
+  fs.writeFileSync(path.join(f.poolRoot, 'sessions', 'shared.md'), 'shared knowledge')
+
+  const restored = materializePoolMembers({ workspacePaths: [a, b, a], poolRoot: f.poolRoot })
+  assert.equal(restored.length, 2)
+  for (const project of [a, b]) {
+    const root = projectMemoryRoot(project)
+    assert.equal(fs.lstatSync(root).isSymbolicLink(), false, 'memory root is now a real directory')
+    assert.equal(projectUsesPool({ workspacePath: project, poolRoot: f.poolRoot }), false)
+  }
+  // The plugin-owned pool can now be deleted without breaking either project.
+  fs.rmSync(f.poolRoot, { recursive: true, force: true })
+  assert.equal(fs.readFileSync(path.join(projectMemoryRoot(a), 'sessions', 'shared.md'), 'utf8'), 'shared knowledge')
+  assert.equal(fs.readFileSync(path.join(projectMemoryRoot(b), 'sessions', 'shared.md'), 'utf8'), 'shared knowledge')
 })

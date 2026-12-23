@@ -65,6 +65,14 @@ Host 侧需要 `webServer`、`sessionLogDeepSeek`、`workspaceRegistry`。
 - 会话共享适配器读取 `dsh-ai-for-memory` 包内的 `lib/scopes.js`（`MemoryScopes`）。这是其 `0.8.9` 的内部模块；引擎升级若改布局，本插件报「记忆引擎不可用」并停用相应开关，不会直接改未知文件。
 - HTTP 接口仅由带 `auth: 'required'` 的 `ctx.webServer` 前缀 `/api/project-memory` 提供。
 
+### 原生卸载
+
+停用、重载或更新会保留策略、共享池和记忆链接。通过 DSH 插件详情页的「卸载」按钮原生卸载时：
+
+- 对当前仍通过本插件链接到共享池、且已在 DSH 登记的项目，先把共享池完整复制为该项目自己的真实 `<workspace>/.ai-for-memory/` 目录，再删除插件数据目录。只移除指向共享池的 junction；多个项目共享时各自得到一份完整副本，记忆继续由 `dsh-ai-for-memory` 使用。
+- 随后删除 `state.json`、`shared-pool/`、`independent-backups/`（以及自定义到其它位置的 stateDir、stateFile、sharedPoolDir 数据）。**独立的旧记忆备份会随之删除，不会自动恢复**；需要保留备份时请先自行复制出。
+- 若复制失败，卸载会报告失败并保留共享池，以便重试，不会把项目留成断链。只处理仍指向本插件共享池的已登记项目链接；手工创建、项目已移出 DSH 或指向其它位置的链接不在自动处理范围。
+
 ## 测试
 
 ```powershell
