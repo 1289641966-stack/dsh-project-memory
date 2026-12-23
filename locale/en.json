@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Project memory boundaries",
+    "description": "A policy layer for dsh-ai-for-memory: gate the optional session log uploaded with official-model requests, choose an independent store or the shared project pool for each project, and toggle under the composer whether other conversations in the same memory space may read this one."
+  }
+}

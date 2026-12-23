@@ -1,0 +1,62 @@
+{
+  "name": "@local/dsh-project-memory",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Project memory boundaries for DeepSeek Harness: gate optional session-log upload and control how dsh-ai-for-memory shares memory across projects and conversations.",
+  "type": "module",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib/*.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "dsh": "^0.3.0-rc.4"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-slots",
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-workspace"
+      ]
+    }
+  },
+  "license": "MIT",
+  "author": "1289641966-stack",
+  "homepage": "https://github.com/1289641966-stack/dsh-project-memory#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/1289641966-stack/dsh-project-memory.git"
+  },
+  "bugs": {
+    "url": "https://github.com/1289641966-stack/dsh-project-memory/issues"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh-plugin",
+    "project-memory",
+    "memory",
+    "ai-for-memory"
+  ]
+}
