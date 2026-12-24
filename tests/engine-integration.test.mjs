@@ -11,6 +11,10 @@ import {
 import { accessMode, revokeWorkspaceGrants } from '../lib/access.js'
 
 const engine = await loadMemoryEngine()
+if (process.env.DSH_REQUIRE_ENGINE === '1') {
+  assert.ok(engine.available, engine.reason)
+  assert.equal(engine.version, '0.8.9')
+}
 const toolCore = engine.available
   ? await import(pathToFileURL(path.join(engine.packageDir, 'lib', 'tool-core.js')).href)
   : null

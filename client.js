@@ -3,6 +3,235 @@ window.__ModuleLoader__.load({
   factory(require) {
     const React = require('react')
     const h = React.createElement
+    // DSH_LINKS_BEGIN
+const linkId='project-memory'
+const linkNames={'data-space':'资料空间','translate-excel':'翻译与词汇','code-atlas':'代码全貌解读','side-chat':'侧边聊天','video-to-text':'视频转文字','school-mail':'同济邮箱','github-workbench':'GitHub 工作台','project-memory':'记忆与隐私'}
+const linkActions={'data-space':'选择空间保存资料','translate-excel':'翻译正文、字幕与复习生词','code-atlas':'本地阅读代码与调用关系','side-chat':'在当前对话打开讨论草稿','video-to-text':'转写、字幕与课程笔记','school-mail':'收件箱、待办与日程','github-workbench':'仓库、分支与文件','project-memory':'检查共享范围与恢复状态'}
+let linkHub
+function makeLinkHub(){
+  const plugins=new Map(),listeners=new Set()
+  let packet,timer,dialog
+  function broadcast(){for(const fn of listeners)fn()}
+  function clear(){clearTimeout(timer);packet=null;broadcast()}
+  function navigate(id){
+    const go=plugins.get(id)
+    if(!go)throw Error('请先安装并启用'+linkNames[id])
+    go()
+  }
+  function send(source,target,item){
+    if(packet?.busy)throw Error('正在接收上一份资料，请稍后再试')
+    if(!plugins.has(target))throw Error('请先安装并启用'+linkNames[target])
+    if(!item||!item.name||(!item.file&&!item.text?.trim()&&!item.files?.length))throw Error('没有可转交的内容')
+    const bytes=item.file?.size??new Blob([item.text||JSON.stringify(item.files)]).size
+    if(bytes>12*1024*1024)throw Error('一次最多转交 12 MB，请缩小范围')
+    if(!window.confirm([linkNames[source]+' → '+linkNames[target],item.name+' · '+Math.ceil(bytes/1024)+' KB',item.text?.slice(0,180)||'',packet?'将替换尚未接收的内容。':'','仅在当前窗口暂存 2 分钟，目标页确认后才会使用。继续？'].filter(Boolean).join('\n')))return false
+    clear()
+    packet={source,target,item,until:Date.now()+120000}
+    timer=setTimeout(clear,120000)
+    broadcast()
+    try{navigate(target)}catch(e){clear();throw e}
+    return true
+  }
+  function palette(){
+    if(dialog?.open){dialog.close();return}
+    const node=(tag,text,css)=>{const el=document.createElement(tag);if(text)el.textContent=text;el.style.cssText=css||'';return el}
+    dialog=node('dialog','','margin:auto;width:min(440px,92vw);max-height:80vh;border:1px solid var(--dsw-alias-border-l1,#8885);border-radius:17px;padding:18px;background:var(--dsw-alias-bg-base,Canvas);color:var(--dsw-alias-label-primary,CanvasText);box-shadow:0 18px 64px #0003;font:14px/1.5 system-ui')
+    dialog.setAttribute('aria-label','插件工作台')
+    const box=dialog
+    const pending=node('div')
+    function renderPending(){
+      pending.replaceChildren()
+      const p=packet
+      if(!p)return
+      const line=node('div','待接收 · '+linkNames[p.target]+' · '+p.item.name.slice(0,72),'margin:8px 0;font-size:13px;overflow-wrap:anywhere')
+      const resume=node('button','打开目标页','background:transparent;border:0;cursor:pointer;color:inherit')
+      resume.onclick=()=>{box.close();if(packet===p)navigate(p.target)}
+      const discard=node('button','丢弃','background:transparent;border:0;cursor:pointer;color:inherit')
+      discard.onclick=()=>{if(packet===p&&!p.busy)clear()}
+      line.append(resume,discard);pending.append(line)
+    }
+    listeners.add(renderPending)
+    renderPending()
+    box.onclose=()=>{listeners.delete(renderPending);box.remove()}
+    const header=node('div','','display:flex;align-items:center;justify-content:space-between;margin-bottom:12px')
+    const close=node('button','关闭','cursor:pointer;color:inherit;background:transparent;border:0')
+    close.onclick=()=>box.close()
+    header.append(node('strong','插件工作台','font-size:17px'),close)
+    const input=node('input','','box-sizing:border-box;width:100%;padding:10px;border:1px solid var(--dsw-alias-border-l1,#8886);border-radius:9px;background:transparent;color:inherit')
+    input.placeholder='搜索插件或操作'
+    const list=node('div','','margin-top:8px;max-height:52vh;overflow:auto')
+    function render(){
+      list.replaceChildren()
+      for(const [id,name] of Object.entries(linkNames)){
+        const active=plugins.has(id)
+        if(!(id+name+linkActions[id]).toLowerCase().includes(input.value.trim().toLowerCase()))continue
+        const b=node('button','','display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px;width:100%;padding:10px;border:0;border-radius:9px;background:transparent;color:inherit;cursor:pointer;font:inherit')
+        b.append(node('span',name),node('span',active?linkActions[id]:'未启用','font-size:12px;opacity:.68'))
+        b.disabled=!active
+        if(!active)b.style.opacity='.45'
+        b.onmouseenter=()=>b.style.background='var(--dsw-alias-bg-layer-2,#8882)'
+        b.onmouseleave=()=>b.style.background='transparent'
+        b.onclick=()=>{box.close();try{navigate(id)}catch(e){window.alert(e.message)}}
+        list.append(b)
+      }
+      if(!list.childElementCount)list.append(node('p','没有匹配的操作'))
+    }
+    input.oninput=render
+    input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)list.querySelector('button:enabled')?.click()}
+    render()
+    box.append(header,input,pending,list,node('small','⌘ / Ctrl + Shift + K　打开工作台　·　Esc 关闭','display:block;opacity:.68;margin-top:12px'))
+    const host=document.querySelector('[data-dsh-workbench]')
+    if(!host){listeners.delete(renderPending);return}
+    host.append(box);box.showModal();input.focus()
+  }
+  const keyboard=e=>{
+    if(e.defaultPrevented||e.repeat||e.isComposing||!(e.metaKey||e.ctrlKey)||!e.shiftKey||e.altKey||e.code!=='KeyK')return
+    e.preventDefault();palette()
+  }
+  return {plugins,listeners,palette,send,clear,peek(id){return packet?.target===id&&packet.until>Date.now()?packet:null},
+    register(id,go){
+      if(!plugins.size)window.addEventListener('keydown',keyboard)
+      plugins.set(id,go);broadcast()
+      return ()=>{
+        if(plugins.get(id)!==go)return
+        plugins.delete(id)
+        if(packet?.target===id||packet?.source===id)clear()
+        if(!plugins.size){window.removeEventListener('keydown',keyboard);dialog?.close()}
+        broadcast()
+      }
+    }}
+}
+function registerLinks(ctx){
+  if(typeof window==='undefined'||typeof window.addEventListener!=='function'||typeof document==='undefined')return
+  linkHub=window[Symbol.for('dsh.local.link.v1')]??=makeLinkHub()
+  ctx.slots.inject('shell.overlay',()=>ctx.slots.register({name:'shell.overlay',id:'workbench-'+linkId,order:190},()=>h('div',{'data-dsh-workbench':linkId,style:{display:'contents'}})))
+  ctx.effect(()=>linkHub.register(linkId,()=>{
+    const layout=ctx.get?.('layout')||ctx.layout
+    if(!layout?.selectPanel)throw Error('当前 DSH 不支持切换面板，请通过左栏打开')
+    layout.selectPanel(linkId==='side-chat'?null:linkId==='code-atlas'?'code-atlas-0b9e4e01':linkId)
+    if(linkId==='side-chat'){
+      const right=ctx.get?.('sidebarRight')
+      if(right?.openTab)setTimeout(()=>right.openTab('side-chat'),160)
+      else window.alert('请在当前主对话的右侧边栏打开「侧边聊天」。')
+    }
+  }),'插件工作台')
+}
+const linkStyle={border:'1px solid var(--dsw-alias-border-l1,#8885)',background:'transparent',borderRadius:7,padding:'5px 9px',color:'inherit',font:'inherit',fontSize:12,cursor:'pointer',margin:2}
+function linkOut(target,label,read){
+  if(!linkHub?.plugins.has(target))return null
+  return h('button',{type:'button',style:linkStyle,onClick:async e=>{
+    const b=e.currentTarget;b.disabled=true
+    try{linkHub.send(linkId,target,await read())}catch(err){window.alert(err.message)}finally{b.disabled=false}
+  }},label)
+}
+function LinkInbox({accept,caption,disabled}){
+  const [,tick]=React.useState(0)
+  const refresh=()=>tick(x=>x+1)
+  const [error,note]=React.useState(''),[busy,setBusy]=React.useState(false)
+  React.useEffect(()=>{if(!linkHub)return;linkHub.listeners.add(refresh);refresh();return ()=>linkHub.listeners.delete(refresh)},[])
+  const p=linkHub?.peek(linkId)
+  React.useEffect(()=>{note('')},[p])
+  if(!p)return null
+  return h('section',{'aria-label':'待接收资料',style:{flexShrink:0,padding:'8px 12px',fontSize:13,overflowWrap:'anywhere',borderBottom:'1px solid var(--dsw-alias-border-l1,#8885)'}},
+    h('strong',null,'来自'+linkNames[p.source]+' · '),p.item.name.slice(0,96),
+    h('button',{type:'button',style:linkStyle,disabled:disabled||busy,onClick:async()=>{
+      if(linkHub.peek(linkId)!==p||p.busy)return
+      p.busy=true;setBusy(true);note('')
+      try{await accept(p.item);if(linkHub.peek(linkId)===p)linkHub.clear()}
+      catch(e){note(e.message)}finally{setBusy(false);p.busy=false}
+    }},caption),h('button',{type:'button',disabled:busy,style:linkStyle,onClick:()=>{if(linkHub.peek(linkId)===p)linkHub.clear()}},'丢弃'),
+    error?h('div',{role:'alert'},error):null)
+}
+// DSH_LINKS_END
+function ResourcePanel(){
+  const [data,show]=React.useState(null),[note,tell]=React.useState(''),[busy,wait]=React.useState(false)
+  const [options,edit]=React.useState({})
+  async function request(body){
+    wait(true)
+    try{
+      const result=await (await fetch('/api/plugin-check/dsh-project-memory?manage=1',{cache:'no-store',...(body?{method:'POST',headers:{'content-type':'application/json','x-dsh-local':'1'},body:JSON.stringify(body)}:{})})).json()
+      if(!result.ok)throw Error(result.message)
+      show(result);edit(result.settings);tell(result.message||'')
+    }catch(e){tell(e.message)}finally{wait(false)}
+  }
+  const button=(text,body)=>h('button',{type:'button',disabled:busy,style:{cursor:'pointer',border:'1px solid var(--dsw-alias-border-l1)',background:'transparent',color:'inherit',borderRadius:7,padding:'5px 9px',margin:3},onClick:()=>request(body)},text)
+  const line=(title,r)=>h('p',null,title+' · 输入 '+r.input+' / 输出 '+r.output+' / 估算 '+r.estimated+' · 缓存 '+r.hits+' 次')
+  const numeric=(k,label)=>h('label',{key:k,style:{display:'flex',justifyContent:'space-between',marginBlock:6}},label,h('input',{style:{width:100},type:'number',min:0,value:options[k]??0,onChange:e=>edit({...options,[k]:Number(e.target.value)})}))
+  const toggle=(k,label)=>h('label',{style:{display:'block'}},h('input',{type:'checkbox',checked:!!options[k],onChange:e=>edit({...options,[k]:e.target.checked})}),label)
+  const model=['dsh-code-atlas','dsh-school-mail','dsh-translate-excel','dsh-video-to-text'].includes('dsh-project-memory')
+  return h('details',{onToggle:e=>{if(e.target.open&&!data)request()},style:{fontSize:13,marginBlock:12}},
+    h('summary',{style:{cursor:'pointer',fontWeight:600}},'用量与本机备份'),
+    h('div',{role:'status'},busy?'处理中…':note),
+    data?h('div',null,
+      h('p',null,'DSH 进程内存 '+data.rss+' MB'+(model||'dsh-project-memory'==='dsh-data-space'?' · 软上限 '+data.memory.mb+' MB':'')),
+      model?h('div',null,h('strong',null,'AI 用量 · tokens / UTC'),
+        data.broken?h('div',{role:'alert'},'用量记录损坏，已暂停新调用'):null,
+        line('今日',data.today),line('本月',data.month),
+        data.last?h('p',null,'上次预计输入 '+data.last.input+' · 输出上限 '+data.last.max+(data.last.blocked?' · 预算不足':' · 合计 '+data.last.spent)):null,
+        h('small',null,'预算按预计输入和最大输出预留。未报告用量时按字符估算。0 表示不限。'),
+        numeric('task','单次任务'),numeric('day','每天'),numeric('month','每月'),
+        toggle('economy','低成本模式 · 每次输出最多 2048'),
+        toggle('cache','本机内存复用相同请求 · 最长 5 分钟')):null,
+      model||'dsh-project-memory'==='dsh-data-space'?numeric('memory','内存软上限 MB · 0 自动'):null,
+      'dsh-project-memory'==='dsh-video-to-text'?h('small',null,'设为 1024 MB 或更低启用单任务、单线程模式。'):null,
+      model||'dsh-project-memory'==='dsh-data-space'?button('保存设置',{action:'settings',settings:options}):null,button('刷新'),
+      data.backups?h('div',null,h('p',null,'每天自动备份 · 保留最近 7 份'),button('立即备份',{action:'backup'}),
+        data.backups.map(id=>h('div',{key:id},new Date(Number(id.slice(0,13))).toLocaleString(),button('校验',{action:'verify',id})))):h('small',null,'不备份 GitHub 账号凭据或仓库源码。')):null)
+}
+function EnvironmentCheck() {
+      const dialog = React.useRef(null)
+      const [report,setReport] = React.useState(null)
+      const [busy,setBusy] = React.useState(false)
+      const zh = typeof document === 'undefined' || (document.documentElement.lang || navigator.language || 'zh').startsWith('zh')
+      const tr = (a,b) => zh ? a : b
+      const title = tr('环境检查','Environment check')
+      const labels = {
+        storage:tr('DSH 数据目录可写','Writable DSH home'), model:tr('模型服务接口','Model service'),
+        sessions:tr('对话服务','Session service'),credentials:tr('凭据服务','Credential service'),
+        platform:tr('自动安装平台支持','Runtime platform support'),engine:tr('记忆引擎','Memory engine'),
+        video:tr('解码和 OCR','Video decoding and OCR'),speech:tr('语音模块路径','Speech module path'),
+        template:tr('Excel 模板','Excel template'),
+      }
+      const fixes = {
+        storage:tr('检查 DSH 数据目录的写入权限。','Check write access to DSH home.'),
+        model:tr('在 DSH 设置中启用模型服务。','Enable model services in DSH.'),
+        sessions:tr('重新打开主对话。','Reopen the main conversation.'),
+        credentials:tr('请在桌面版启用凭据服务。','Enable the desktop credential service.'),
+        reveal:tr('请使用系统文件管理器手动打开路径。','Open the path in a file manager.'),
+        git:tr('安装 Git 并重启 DSH。没有 Git 时可用 tar 下载源码快照。','Install Git and restart DSH. With tar, a source snapshot is still available.'),
+        tar:tr('安装 tar 以使用归档下载。Git 克隆仍可单独使用。','Install tar for archive downloads. Git can clone independently.'),
+        platform:tr('请使用支持的系统和处理器。','Use a supported OS and processor.'),
+        engine:tr('检查独立引擎是否已启用且为 0.8.9，或重新安装内置版。','Check standalone engine 0.8.9 or reinstall the bundled version.'),
+        video:tr('等待自检结束。若失败，在视频页重试安装。','Wait for validation, then retry on the video page if needed.'),
+        speech:tr('检查 DSH 安装包中的 sherpa-onnx-node。','Check sherpa-onnx-node in the DSH installation.'),
+        template:tr('重新安装插件，已有词汇表请保留。','Reinstall the plugin and keep existing workbooks.'),
+      }
+      async function check(){
+        setBusy(true)
+        try {
+          const r=await fetch('/api/plugin-check/dsh-project-memory',{cache:'no-store',signal:AbortSignal.timeout(7000)})
+          if (!r.ok) throw Error()
+          const data=await r.json()
+          if (!Array.isArray(data.checks)) throw Error()
+          setReport(data)
+        }catch{setReport(false)}finally{setBusy(false)}
+      }
+      const btn={display:'inline-flex',alignItems:'center',justifyContent:'center',gap:6,padding:'6px 10px',border:'1px solid var(--dsw-alias-border-l1)',borderRadius:8,background:'var(--dsw-alias-bg-base)',color:'var(--dsw-alias-label-primary)',font:'inherit',fontSize:13,cursor:'pointer'}
+      const muted={color:'var(--dsw-alias-label-secondary)',fontSize:12,lineHeight:1.65,overflowWrap:'anywhere'}
+      return h(React.Fragment,null,
+        linkHub?h('button',{type:'button',title:'插件工作台','aria-label':'插件工作台',onClick:()=>linkHub.palette(),style:{...btn,padding:6,width:30,height:30,border:0,color:muted.color}},h('svg',{width:17,height:17,viewBox:'0 0 20 20',fill:'none',stroke:'currentColor',strokeWidth:1.5,'aria-hidden':true},...[2,11].flatMap(x=>[2,11].map(y=>h('rect',{key:x+'-'+y,x,y,width:6,height:6,rx:1.5}))))):null,
+        h('button',{type:'button',title,'aria-label':title,'aria-haspopup':'dialog',style:{...btn,width:30,height:30,padding:0,flex:'none',border:0,color:muted.color},onClick:()=>{dialog.current.showModal();void check()}},
+          h('svg',{width:17,height:17,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.7,strokeLinecap:'round','aria-hidden':true},h('circle',{cx:12,cy:12,r:9}),h('path',{d:'M12 11v5M12 7.5v.2'}))),
+        h('dialog',{ref:dialog,'aria-label':title,style:{background:'var(--dsw-alias-bg-base)',color:'var(--dsw-alias-label-primary)',margin:'auto',width:'min(390px,92vw)',maxHeight:'85vh',padding:22,borderRadius:16,border:'1px solid var(--dsw-alias-border-l1)',boxShadow:'0 12px 48px color-mix(in srgb,var(--dsw-alias-label-primary) 13%,transparent)',textAlign:'left',fontSize:14,lineHeight:1.6,overflow:'auto',whiteSpace:'normal'}},
+          h('div',{style:{display:'flex',alignItems:'center',justifyContent:'space-between'}},h('strong',{style:{fontSize:17}},title),h('button',{type:'button',style:btn,onClick:()=>dialog.current.close()},tr('关闭','Close'))),
+          h('div',{'aria-live':'polite',style:{margin:'12px 0'}},busy?tr('检查中…','Checking…'):report===false?tr('无法读取状态，请重启 DSH 后重试。','Restart DSH and try again.'):report?h(React.Fragment,null,
+            h('p',{style:{...muted,marginBottom:14}},report.id+' '+report.version+' · '+report.system+' '+report.arch+' · Node '+report.node),
+            report.checks.map(item=>h('div',{key:item.label,style:{borderTop:'1px solid var(--dsw-alias-border-l1)',padding:'10px 0'}},
+              h('div',{style:{display:'flex',justifyContent:'space-between',gap:12}},labels[item.label]||item.label,h('span',{style:{color:item.ok?'var(--dsw-alias-state-success-primary)':'var(--dsw-alias-state-warn-primary)'}},item.ok?tr('通过','OK'):tr('待处理','Check'))),
+              !item.ok?h('div',{style:muted},fixes[item.help]):null)),
+            h('p',{style:muted},tr('仅检查本机组件与路径。账号、模型调用和网络连接未测试。','Local components and paths only. Accounts, inference and network access are untested.'))):null),
+          h(ResourcePanel),h('button',{type:'button',disabled:busy,onClick:check,style:btn},tr('重新检查','Check again'))))
+    }
     const { useEffect, useRef, useState, useReducer } = React
 
     const NS = 'projectMemory'
@@ -14,7 +243,7 @@ window.__ModuleLoader__.load({
       zh: {
         nav: '记忆与隐私',
         title: '项目记忆边界',
-        lead: '决定官方请求是否附带会话日志，并让 dsh-ai-for-memory 的记忆按项目和对话边界共享。',
+        lead: '管理会话日志上传权限，以及项目和对话之间的记忆共享。',
         refresh: '刷新',
         retry: '重试',
         loading: '正在加载…',
@@ -24,28 +253,29 @@ window.__ModuleLoader__.load({
         cloudTag: '仅本机可控部分',
         cloudToggle: '允许官方请求附带会话日志',
         cloudAllowed: '插件闸门：已放行（本插件不再拦截官方请求附带的会话日志）。',
-        cloudBlocked: '插件闸门：已拦截（本插件会让官方请求省略 dsh_session_log 字段）。',
+        cloudBlocked: '已拦截官方模型请求附带的会话日志。',
         cloudNativeOn: 'DSH 原生开关：已开启。',
         cloudNativeOff: 'DSH 原生开关：已关闭。',
         cloudNativeUnknown: 'DSH 原生开关：状态未知。',
         cloudNativeWhere: '原生开关入口：设置 → 通用 → 数据管理 →「在使用官方模型 API 时上传 Session Log」。两处都允许才会附带日志，任一处关闭都不会附带。',
         cloudEffectiveOn: '当前结果：两处都允许，官方请求会附带 dsh_session_log。',
-        cloudEffectiveOff: '当前结果：不会附带 dsh_session_log（至少一处关闭）。',
+        cloudEffectiveOff: '当前请求不会附带会话日志。',
         cloudEffectiveUnknown: '当前结果：本插件已放行，但无法读取原生开关；请到上述入口确认。',
-        cloudImportant: '这不是 DeepSeek 服务端的“训练退出”开关。即使关闭，你为了获得回复而发送的输入仍会到达模型服务；DeepSeek 是否将输入与模型输出用于训练，由其隐私政策决定。',
+        cloudImportant: '关闭日志上传后，模型仍会收到你发送的输入。训练数据的使用和退出方式请查看隐私政策。',
         cloudPolicyLink: '查看隐私政策 ↗',
         cloudMailLabel: '训练退出申请：',
         cloudMail: 'harness-privacy@deepseek.com',
         cloudPolicyUrl: 'https://www.deepseek.com/harness/privacy/',
         cloudMailHref: 'mailto:harness-privacy@deepseek.com?subject=DeepSeek%20Harness%20%E8%AE%AD%E7%BB%83%E6%95%B0%E6%8D%AE%E9%80%80%E5%87%BA%E7%94%B3%E8%AF%B7',
+        bundledEngine: '内置 dsh-ai-for-memory',
         engineLabel: '记忆引擎',
         engineReady: '{name} v{version} 已连接',
-        engineMissing: '未检测到 dsh-ai-for-memory。请先在插件管理中安装并启用它。',
+        engineMissing: '记忆引擎加载失败，请检查插件安装是否完整。',
         engineIncompatible: '检测到 dsh-ai-for-memory {version}，但它的内部模块与已验证的 0.8.9 不兼容（{reason}）。请安装已验证版本。',
         engineUnavailable: '记忆引擎暂不可用（{reason}）。',
-        engineNote: '记忆的保存、检索、整理由 dsh-ai-for-memory 负责；本页只决定它在不同项目和对话之间如何共享。',
+        engineNote: '在「AI 记忆」中查看内容和检索记录。',
         projectsTitle: '项目与对话记忆',
-        projectsLead: '项目对应 DSH 的工作区。通过 DSH 原生「添加工作区」新建的项目默认使用独立记忆，之后可在此页切换。这里不保存记忆正文；内容与检索请使用 dsh-ai-for-memory 的「AI 记忆」面板。',
+        projectsLead: '新项目默认独立。查看和检索记忆请打开「AI 记忆」。',
         newProject: '＋ 新建项目',
         editProject: '编辑项目',
         newChat: '新建对话',
@@ -55,10 +285,10 @@ window.__ModuleLoader__.load({
         projectShared: '共享项目记忆池',
         projectIndependentHint: '仅本项目可见；本项目内设为“已开放”的对话只在本项目内共享。',
         projectSharedHint: '与其他设为共享的项目共用同一个 dsh-ai-for-memory 记忆库；池中项目设为开放的对话也能互相读取。',
-        projectSwitchNote: '加入共享会改变记忆库位置：首个带数据的项目会原地成为共享池；后续加入者先把旧独立记忆备份到 DSH 数据目录，不合并。切回独立前会先撤销本项目对话在池中的读取授权，新记忆从空库开始；旧对话记忆与共享层仍留在共享池，今后加入的项目仍可能读取。',
+        projectSwitchNote: '加入共享前会备份独立记忆。原有独立内容保留在备份中。切回独立前会先撤销本项目对话在池中的读取授权，新记忆从空库开始；旧对话记忆与共享层仍留在共享池，今后加入的项目仍可能读取。',
         projectSharedPoolNote: '此项目当前使用共享项目池；这里的“开放”对话会对池中其他共享项目的开放对话也可读。',
         projectLeaveWarning: '退出共享会撤销本项目对话在池中的读取授权，但共享层无法按项目拆回，仍留在共享池供其他共享项目及未来加入的项目读取。若其中有敏感内容，请先在 AI 记忆面板清理再退出。',
-        confirmJoinShared: '将「{title}」设为共享项目记忆？\n\n• 插件会把项目的 .ai-for-memory 换成指向共享池的链接。\n• 共享池还没有数据时，本项目原有独立记忆会原地成为共享池内容（不复制、不删除）。\n• 共享池已有数据时，本项目原有独立记忆会先完整备份到 DSH 数据目录再切换，不合并；页面会保留备份路径。\n• 池中所有共享项目的开放对话和共享层可互相读取。\n\n继续吗？',
+        confirmJoinShared: '将「{title}」设为共享项目记忆？\n\n• 插件会把项目的 .ai-for-memory 换成指向共享池的链接。\n• 无论共享池是否为空，本项目原有独立记忆会先完整备份到 DSH 数据目录再切换，不合并；页面会保留备份路径。\n• 池中所有共享项目的开放对话和共享层可互相读取。\n\n继续吗？',
         confirmLeaveShared: '将「{title}」切回独立项目记忆？\n\n• 会先撤销本项目对话在共享池中的读取授权（其他对话不能再读取它们的旧记忆）。\n• 共享层无法按项目拆回：其中的内容仍留在池中，其他共享项目以及今后加入共享池的项目仍可能读取；请先在 AI 记忆面板检查并清理敏感内容。\n• 旧对话记忆仍留在共享池，不会删除，也不会自动复制回新的独立库。新的独立记忆从空库开始。\n\n继续吗？',
         outcomeTitle: '上次项目记忆切换结果',
         outcomeJoined: '已加入共享项目记忆池。',
@@ -180,9 +410,10 @@ window.__ModuleLoader__.load({
         cloudMail: 'harness-privacy@deepseek.com',
         cloudPolicyUrl: 'https://www.deepseek.com/en/harness/privacy/',
         cloudMailHref: 'mailto:harness-privacy@deepseek.com?subject=DeepSeek%20Harness%20training%20data%20opt-out%20request',
+        bundledEngine: 'Bundled dsh-ai-for-memory',
         engineLabel: 'Memory engine',
         engineReady: '{name} v{version} connected',
-        engineMissing: 'dsh-ai-for-memory was not detected. Install and enable it in Plugins first.',
+        engineMissing: 'Memory engine missing. Check the plugin installation.',
         engineIncompatible: 'dsh-ai-for-memory {version} was found, but its internal module is incompatible with the verified 0.8.9 layout ({reason}). Install the verified version.',
         engineUnavailable: 'The memory engine is unavailable ({reason}).',
         engineNote: 'dsh-ai-for-memory stores, retrieves and organizes memories. This page only decides how they are shared across projects and conversations.',
@@ -197,10 +428,10 @@ window.__ModuleLoader__.load({
         projectShared: 'Shared project memory pool',
         projectIndependentHint: 'Visible only inside this project; conversations marked open here share only within this project.',
         projectSharedHint: 'Uses one dsh-ai-for-memory store together with other projects set to shared; conversations opened inside the pool can read each other too.',
-        projectSwitchNote: 'Joining shared changes where the memory store lives: the first project with data makes its store the pool in place; later joiners get their old independent memory backed up in the DSH data directory, never merged. Leaving first revokes this project’s conversation read grants in the pool, then starts a fresh empty store. Old conversation memory and the shared layer stay in the pool and may still be read by later joiners.',
+        projectSwitchNote: 'Joining creates a private backup of existing project memory before linking to the pool. Leaving first revokes this project’s conversation read grants in the pool, then starts a fresh empty store. Old conversation memory and the shared layer stay in the pool and may still be read by later joiners.',
         projectSharedPoolNote: 'This project uses the shared pool. A conversation marked open here is also readable by open conversations in the pool’s other shared projects.',
         projectLeaveWarning: 'Leaving revokes this project’s conversation read grants in the pool, but the shared layer cannot be split back per project. It stays in the pool and can be read by other shared projects and future joiners. Review or clean sensitive shared-layer content in the AI memory panel before leaving.',
-        confirmJoinShared: 'Make “{title}” use the shared project memory pool?\n\n• The plugin replaces the project’s .ai-for-memory with a link to the pool.\n• If the pool is empty, this project’s existing independent memory becomes the pool in place (no copy, no deletion).\n• If the pool already has data, the existing independent memory is fully backed up in the DSH data directory before linking, never merged; the page keeps the backup path visible.\n• Open conversations and the shared layer are readable across all shared projects in the pool.\n\nContinue?',
+        confirmJoinShared: 'Make “{title}” use the shared project memory pool?\n\n• The plugin replaces the project’s .ai-for-memory with a link to the pool.\n• The existing independent memory is fully backed up in the DSH data directory before linking, never merged; the page keeps the backup path visible.\n• Open conversations and the shared layer are readable across all shared projects in the pool.\n\nContinue?',
         confirmLeaveShared: 'Return “{title}” to independent project memory?\n\n• Read grants for this project’s conversations are revoked from the pool first (other conversations can no longer read their old memory).\n• The shared layer cannot be split back per project: it stays in the pool and may still be read by other shared projects and future joiners. Review sensitive content in the AI memory panel first.\n• Old conversation memory also stays in the pool: it is not deleted or copied into the new independent store, which starts empty.\n\nContinue?',
         outcomeTitle: 'Last project memory switch',
         outcomeJoined: 'Joined the shared project memory pool.',
@@ -453,6 +684,48 @@ window.__ModuleLoader__.load({
   .pm-spinner { animation:none; }
   .pm-switch, .pm-switch-knob { transition:none; }
 }
+
+/* DSH workspace layout. All sizing follows the panel, including rightbar mode. */
+.pm-page {container-type:inline-size;container-name:pm; --gutter:clamp(16px,4cqi,44px);font-size:13px;line-height:1.55}
+.pm-page .pm-top {padding:24px var(--gutter) 14px;border:0}
+.pm-page .pm-top-inner {max-width:1040px;margin-inline:auto;gap:12px;flex-wrap:wrap}
+.pm-page .pm-mark {display:none}
+.pm-page .pm-brand h1,.pm-page .pm-brand h2 {font-size:20px;font-weight:600;line-height:28px;margin:0;letter-spacing:0}
+.pm-page .pm-brand p {font-size:13px;line-height:20px;white-space:normal;margin-top:4px;color:var(--dsw-alias-label-secondary)}
+.pm-page .pm-wrap {width:100%;max-width:calc(1040px + 2 * var(--gutter));margin-inline:auto;padding:12px var(--gutter) 36px}
+.pm-page .pm-card {border-radius:12px;box-shadow:none;background:var(--dsw-alias-bg-base)}
+.pm-page .pm-btn {font-weight:500;font-size:13px;border-radius:8px;min-height:32px;box-shadow:none}
+.pm-page .pm-input {border-radius:8px;font-size:13px}
+.pm-page :is(summary,button,a,input,textarea,select):focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}
+.pm-page summary{cursor:pointer;font-weight:500;color:var(--dsw-alias-label-secondary)}
+.pm-page summary:hover{color:var(--dsw-alias-label-primary)}
+@container pm (max-width:600px){
+ .pm-page .pm-top{padding:16px 16px 8px}
+ .pm-page .pm-top-inner{gap:8px;align-items:flex-start}
+ .pm-page .pm-brand{min-width:min(100%,220px)}
+ .pm-page .pm-brand h1,.pm-page .pm-brand h2{font-size:18px}
+ .pm-page .pm-wrap{padding:10px 16px 24px}
+}
+
+.pm-page .pm-wrap{gap:16px}
+.pm-page .pm-cloud{padding:16px 18px}
+.pm-page .pm-cloud-head,.pm-page .pm-detail-head{flex-wrap:wrap;gap:10px}
+.pm-page .pm-status{padding:0;background:none;border:0;font-size:13px;margin:6px 0}
+.pm-page .pm-cloud .pm-lead{display:none}
+.pm-page .pm-privacy-info{font-size:12px;line-height:20px}
+.pm-page .pm-engine{border:0;padding:0 2px;background:none;align-items:baseline;font-size:12px}
+.pm-page .pm-engine-note{display:none}
+.pm-page .pm-layout{grid-template-columns:minmax(186px,26%) minmax(0,1fr);gap:16px}
+.pm-page .pm-projects{padding:0;border:0}
+.pm-page .pm-project-btn{padding:12px 10px;border-radius:9px;min-width:0}
+.pm-page .pm-project-path{display:block;font-size:12px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;max-width:100%;text-align:left}
+.pm-page .pm-detail-heading{flex:1 1 180px;min-width:0}
+.pm-page .pm-detail-body{padding:14px 16px}
+.pm-page .pm-scope-box{background:transparent;border:0;padding:0}
+.pm-page .pm-session-row{border-width:0 0 1px;border-radius:0;padding:12px 0}
+.pm-page .pm-h2{font-size:15px;font-weight:600}
+@container pm (max-width:740px){.pm-page .pm-layout{grid-template-columns:minmax(0,1fr)}.pm-page .pm-section-head,.pm-page .pm-session-row{flex-wrap:wrap}.pm-page .pm-projects{max-height:190px;overflow:auto}.pm-page .pm-detail-actions{flex-wrap:wrap}}
+
 `
 
     const ERROR_KEY_BY_CODE = {
@@ -749,6 +1022,15 @@ window.__ModuleLoader__.load({
       useEffect(() => ctx.locale.subscribe(() => forceLocale()), [ctx])
       const t = ctx.locale.bind(NS)
 
+      const [audit,report]=useState({})
+      async function maintain(p,op,id){
+        if(op==='restore'&&!window.confirm('请先停止该项目的任务。将备份当前独立记忆，再恢复所选版本。'))return
+        try{
+          const r=await apiPost('/maintain',{workspaceId:p.id,op,id})
+          setSnapshot(r.state);report({...audit,[p.id]:r.result})
+        }catch(e){report({...audit,[p.id]:{error:e.message}})}
+      }
+      const action=(p,name,op,id)=>h('button',{key:op+id,className:'pm-btn is-sm',onClick:()=>maintain(p,op,id)},name)
       const [snapshot, setSnapshot] = useState(null)
       const [loading, setLoading] = useState(true)
       const [loadError, setLoadError] = useState('')
@@ -916,6 +1198,7 @@ window.__ModuleLoader__.load({
             ),
             h('p', { className: 'pm-fine' }, hint),
           ),
+          engine.source==='bundled'?action(project,session.paused?'恢复记忆':'暂停记忆',session.paused?'resume':'pause',session.id):null,
           control,
         )
       }
@@ -924,7 +1207,8 @@ window.__ModuleLoader__.load({
         const outcome = project.lastOutcome
         if (!outcome) return null
         let text
-        if (outcome.action === 'join') {
+        if(outcome.status==='sharing-paused')text='检测到上次切换中断或设置与目录不一致，已暂停共享。请检查备份后再启用。'
+        else if (outcome.action === 'join') {
           if (outcome.backupPath) text = t('outcomeBackedUp', { path: outcome.backupPath })
           else if (outcome.status === 'adopted-existing-as-pool') text = t('outcomeAdopted')
           else text = t('outcomeJoined')
@@ -975,7 +1259,17 @@ window.__ModuleLoader__.load({
               h('p', { className: 'pm-fine' }, t('projectSwitchNote')),
               !p.independent ? h('p', { className: 'pm-fine pm-warning' }, t('projectLeaveWarning')) : null,
             ),
+            p.locked?h('div',{role:'alert'},'记忆切换已锁定。请先停止相关任务，确认项目目录可用、磁盘空间充足。重试会核验快照并在冲突时尝试退出共享。',action(p,'重试恢复','retry'),audit[p.id]?.error):null,
             renderProjectOutcome(p),
+            h('details',{className:'pm-subsection'},h('summary',null,'空间、备份与共享关系'),
+              h('p',null,'引擎 '+(engine.version||'未知')+(engine.available?' · 兼容':' · 不可用 '+engine.reason)),
+              h('p',null,p.independent?p.title+' · 独立':projects.filter(x=>!x.independent).map(x=>x.title).join(' ↔ ')),
+              action(p,'分析空间与来源','inspect'),action(p,'创建备份','backup'),audit[p.id]?.error,
+              audit[p.id]?.list?h('div',{style:{maxHeight:250,overflow:'auto'}},
+                h('p',null,(audit[p.id].verified?'校验通过 · ':'')+audit[p.id].count+' 文件 · '+audit[p.id].bytes+' 字节 · 仅可恢复独立备份'),
+                audit[p.id].snapshots.map(x=>h('div',{key:x.id},new Date(Number(x.id.split('-')[0])).toLocaleString(),x.damaged?' · 元数据损坏':x.empty?' · 空快照':x.shared?' · 共享池离线备份':p.independent?action(p,'恢复','restore',x.id):' · 独立备份',!x.empty?action(p,'校验','verify',x.id):null,h('p',{style:{overflowWrap:'anywhere'}},x.path))),
+                audit[p.id].records.map(x=>h('p',{key:x.source},x.source+' '+x.origin+(x.duplicate?' · 可与 '+x.duplicate+' 合并':'')+(x.old?' · 超过 180 天，建议复核清理':'')))):null),
+
             h('div', { className: 'pm-subsection' },
               h('div', { className: 'pm-subhead' },
                 h('h4', { className: 'pm-h4' }, t('conversationsTitle')),
@@ -999,6 +1293,9 @@ window.__ModuleLoader__.load({
         }
         return h('div', { className: 'pm-layout' },
           h('nav', { className: 'pm-card pm-projects', 'aria-label': t('projectsTitle') },
+            h('details',{style:{marginBlock:10,fontSize:13}},h('summary',null,'共享检查 · '+projects.filter(x=>!x.independent).length+' 个共享项目'),
+              ...projects.map(p=>h('p',{key:p.id},p.title+' · '+(p.locked?'恢复锁定':p.independent?'独立':'共享池')+' · 公开会话 '+p.sessions.filter(x=>x.public).length+' · 指定共享 '+p.sessions.filter(x=>x.viewers>0&&!x.public).length)),
+              h('small',null,'手动转交的资料不会自动写入记忆。接收前请核对当前项目。')),
             projects.map(project => h('button', {
               key: project.id, type: 'button',
               className: 'pm-project-btn' + (selected && selected.id === project.id ? ' is-active' : ''),
@@ -1034,7 +1331,7 @@ window.__ModuleLoader__.load({
       } else {
         let engineText
         if (engine.available) {
-          engineText = t('engineReady', { name: engine.name || 'dsh-ai-for-memory', version: engine.version || '?' })
+          engineText = t('engineReady', { name: engine.source === 'bundled' ? t('bundledEngine') : engine.name || 'dsh-ai-for-memory', version: engine.version || '?' })
         } else if (engine.reason === 'not-installed' || engine.reason === 'no-profile') {
           engineText = t('engineMissing')
         } else if (typeof engine.reason === 'string' && engine.reason.startsWith('incompatible')) {
@@ -1061,7 +1358,7 @@ window.__ModuleLoader__.load({
               ),
             ),
             h('p', { className: 'pm-status ' + (effectiveAllowed ? 'is-on' : 'is-off') }, t(effectiveKey)),
-            h('p', { className: 'pm-fine' }, t(nativeKey) + ' ' + t('cloudNativeWhere')),
+            h('details', { className: 'pm-privacy-info' }, h('summary', null, t(nativeKey) + ' ' + t('cloudPolicyLink').replace('↗','')), h('p', { className: 'pm-fine' }, t('cloudNativeWhere')),
             h('div', { className: 'pm-note is-warn' },
               h('p', null, t('cloudImportant')),
               h('div', { className: 'pm-note-links' },
@@ -1070,7 +1367,7 @@ window.__ModuleLoader__.load({
                 h('a', { className: 'pm-link', href: t('cloudMailHref') }, t('cloudMail')),
               ),
             ),
-          ),
+          )),
           h('div', { key: 'engine', className: 'pm-engine' + (engine.available ? '' : ' is-warn'), role: 'status' },
             h('span', { className: 'pm-engine-dot', 'aria-hidden': true }),
             h('div', { className: 'pm-engine-copy' },
@@ -1100,7 +1397,7 @@ window.__ModuleLoader__.load({
               h('h1', null, t('title')),
               h('p', null, t('lead')),
             ),
-            h('div', { className: 'pm-top-meta' },
+            h('div', { className: 'pm-top-meta' }, h(EnvironmentCheck),
               h('span', { className: 'pm-pill' }, t('savedOnDevice')),
               h('button', { type: 'button', className: 'pm-btn is-ghost is-sm', disabled: loading, onClick: () => reload(true) }, t('refresh')),
             ),
@@ -1206,11 +1503,18 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      inject: ['slots', 'locale'],
-      apply(ctx) {
+      inject: ['slots', 'locale', 'sessions'],
+      async apply(ctx) {
+        registerLinks(ctx)
         const t = ctx.locale.bind(NS)
         ctx.effect(() => ctx.locale.register(NS, { zh: STRINGS.zh, en: STRINGS.en }), 'project-memory: UI dictionaries')
-        function PageComponent() { return h(ProjectMemoryPage, { appCtx: ctx }) }
+        let Dashboard
+        function PageComponent(props) {
+          const [ai,toggle]=useState(false)
+          return h('div',{style:{height:'100%',display:'flex',flexDirection:'column'}},
+            Dashboard?h('nav',{style:{padding:'8px 16px'}},...['记忆与隐私','AI 记忆'].map((label,i)=>h('button',{key:i,className:'pm-btn is-sm',disabled:ai===!!i,onClick:()=>toggle(!!i)},label))):null,
+            h('div',{style:{flex:1,minHeight:0}},ai&&Dashboard?h(Dashboard,props):h(ProjectMemoryPage,{appCtx:ctx})))
+        }
         function PanelIcon({ size = 18 }) { return h(BrandGlyph, { size }) }
         function DockComponent({ sessionId }) { return h(MemoryChip, { appCtx: ctx, sessionId }) }
         ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID }, PageComponent))
@@ -1220,6 +1524,14 @@ window.__ModuleLoader__.load({
         ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
           name: 'conversation.composer.dock', id: 'project-memory-chip', order: 20, label: () => t('nav'),
         }, DockComponent))
+        try {
+          if ((await apiRequest('/panel')).bundled) {
+            const panel = await require.async('./client.memory.js')
+            Dashboard=await panel.apply(ctx)
+          }
+        } catch (error) {
+          console.error('[project-memory] AI memory panel unavailable', error)
+        }
       },
     }
   },

@@ -1,0 +1,131 @@
+{
+  "name": "dsh-ai-for-memory",
+  "version": "0.8.9",
+  "type": "module",
+  "description": "面向 DSH 的项目级记忆插件：按对话隔离的六层项目记忆、共享层、可检索知识库、可恢复上下文、风险决策审查，以及可选的 SQL/RAG/本地 llama.cpp 检索增强。",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "client.locales.js",
+    "lib",
+    "scripts",
+    "models/README.md",
+    "models/Embedding/README.md",
+    "models/Rerank/README.md",
+    "models/Chat/README.md",
+    "models/Routing/README.md",
+    "models/Vision/README.md",
+    "models/OCR/README.md",
+    "models/Speech/README.md",
+    "models/Sparse/README.md",
+    "models/Classifier/README.md",
+    "models/Draft/README.md",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "CHANGELOG.md",
+    "docs",
+    "patches",
+    "contrib",
+    "LICENSE",
+    "test"
+  ],
+  "engines": {
+    "node": ">=22.15",
+    "dsh": ">=0.2.0-rc.1"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": []
+    },
+    "compatibility": {
+      "dsh": ">=0.2.0-rc.1"
+    }
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "e2e:network": "node scripts/e2e-network.mjs",
+    "bench:injection": "node scripts/bench-injection.mjs",
+    "bench:citation": "node scripts/bench-citation.mjs",
+    "prepublishOnly": "npm test",
+    "market:build": "node scripts/market/build-index.mjs",
+    "check": "node scripts/check-parallel.mjs",
+    "check:parallel": "node scripts/check-parallel.mjs",
+    "check:serial": "npm run lint && npm run typecheck && npm run typecheck:strict && node scripts/check-metadata.mjs && node scripts/check-docs.mjs",
+    "lint": "eslint .",
+    "coverage": "node scripts/check-coverage.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "bench:recall": "node scripts/bench-recall.mjs",
+    "bench:answer": "node scripts/bench-answer.mjs",
+    "bench:answer:paths": "node scripts/bench-answer-paths.mjs",
+    "bench:recall:rag": "node scripts/bench-recall-rag.mjs",
+    "route:misroutes": "node scripts/route-misroutes.mjs",
+    "storage:doctor": "node scripts/storage-doctor.mjs",
+    "counterfactual:report": "node scripts/counterfactual.mjs",
+    "latency:slo": "node scripts/latency-slo.mjs",
+    "bench:beir": "node scripts/bench-beir.mjs",
+    "bench:cmteb": "node scripts/bench-cmteb.mjs",
+    "bench:dense": "node scripts/bench-dense.mjs",
+    "bench:scale": "node scripts/bench-scale.mjs",
+    "verify:release": "node scripts/verify-release.mjs",
+    "typecheck:strict": "node scripts/check-implicit-any.mjs"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "author": "kuugakw",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kuugakw/dsh-ai-for-memory.git"
+  },
+  "homepage": "https://github.com/kuugakw/dsh-ai-for-memory#readme",
+  "bugs": {
+    "url": "https://github.com/kuugakw/dsh-ai-for-memory/issues"
+  },
+  "keywords": [
+    "ai-memory",
+    "agent-memory",
+    "llm-memory",
+    "mcp-server",
+    "memory",
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "mcp",
+    "snapshot",
+    "bm25",
+    "decision-review",
+    "rag",
+    "embeddings",
+    "rerank",
+    "sqlite",
+    "text-to-sql",
+    "context",
+    "compaction",
+    "repair"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.15.0",
+    "eslint": "^10.15.0",
+    "globals": "^17.14.0",
+    "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "@deepseek-ai/schemastery": "^3.20.0"
+  }
+}

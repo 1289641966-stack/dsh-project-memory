@@ -1,8 +1,8 @@
 {
   "name": "@local/dsh-project-memory",
-  "version": "1.1.0",
+  "version": "1.6.0",
   "private": true,
-  "description": "Project memory boundaries for DeepSeek Harness: gate optional session-log upload and control how dsh-ai-for-memory shares memory across projects and conversations.",
+  "description": "Project memory boundaries with bundled dsh-ai-for-memory 0.8.9, shared memory pools and session privacy controls.",
   "type": "module",
   "main": "./index.js",
   "exports": {
@@ -10,7 +10,9 @@
     "./client": "./client.js",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./client.memory.js": "./client.memory.js",
+    "./client.locales.js": "./client.locales.js"
   },
   "files": [
     "index.js",
@@ -19,10 +21,15 @@
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",
-    "README.md"
+    "README.md",
+    "vendor",
+    "client.memory.js",
+    "client.locales.js",
+    "THIRD_PARTY_NOTICES.md"
   ],
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "quality": "node scripts/quality.mjs"
   },
   "engines": {
     "dsh": "^0.3.0-rc.4"

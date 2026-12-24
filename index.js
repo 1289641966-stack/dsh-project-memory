@@ -1,3 +1,6 @@
+import {existsSync} from 'node:fs'
+import {recovery} from './lib/recovery.js'
+import { registerEnvironment } from './lib/environment.js'
 /**
  * Project memory boundaries for DeepSeek Harness.
  *
@@ -13,7 +16,7 @@ import path from 'node:path'
 import os from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { MemoryStore, MemoryStoreError } from './lib/store.js'
-import { loadMemoryEngine, ENGINE_PACKAGE } from './lib/engine.js'
+import { loadMemoryEngine, standaloneStatus, ENGINE_PACKAGE } from './lib/engine.js'
 import {
   projectMemoryRoot, linkProjectToPool, unlinkProjectFromPool, projectUsesPool,
   ProjectLinkError, materializePoolMembers,
@@ -23,7 +26,7 @@ import { createApiHandler, API_PREFIX } from './lib/http.js'
 import { trackNativeUninstall, removeOwnedPath } from './lib/uninstall.js'
 
 export const name = 'project-memory'
-export const inject = ['webServer', 'sessionLogDeepSeek', 'workspaceRegistry']
+export const inject = ['webServer', 'sessionLogDeepSeek', 'workspaceRegistry', 'tools']
 
 const PLUGIN_DIR = path.dirname(fileURLToPath(import.meta.url))
 
@@ -66,8 +69,26 @@ export async function apply(ctx, config = {}) {
     : path.join(dataDir, 'shared-pool')
   const backupRoot = path.join(dataDir, 'independent-backups')
   const dshSessionsDir = path.join(dshHome, 'sessions')
+  if(existsSync(path.join(dataDir,'.pool-restore')))throw Error('共享池恢复尚未完成，请退出 DSH 并核对 .pool-restore 中的目录')
+  const paused=new Set()
+  let transactions
+  const pausePolicy={has(id){
+    if(!transactions||paused.has(id))return true
+    const w=id&&workspaceForSession(id)
+    return Boolean(w&&transactions.locked(w))
+  }}
   const store = new MemoryStore(stateFile)
-  const engine = await loadMemoryEngine(logger)
+  const engine = await loadMemoryEngine(logger, undefined, standaloneStatus(ctx))
+  if (engine.source === 'bundled') {
+    try {
+      const memory = await import('./vendor/dsh-ai-for-memory/index.js')
+      await memory.apply(ctx, { ...config, paused:pausePolicy, root: "", directoryName: '.ai-for-memory', reviewHighRiskOnly: config.reviewHighRiskOnly ?? true })
+    } catch (error) {
+      engine.available = false
+      engine.reason = 'activation-failed'
+      logger?.warn?.('project-memory: bundled engine activation failed', error)
+    }
+  }
   if (!engine.available) {
     logger?.warn?.(`project-memory: ${ENGINE_PACKAGE} is not available (${engine.reason}); memory scope controls will be disabled`)
   }
@@ -168,6 +189,7 @@ export async function apply(ctx, config = {}) {
       sessionId,
       workspaceId: workspace.id,
       projectTitle: workspace.title,
+      locked:transactions?.locked(workspace)??true,
       projectIndependent: independentProject,
       independent: conversation.independent,
       known: conversation.known,
@@ -271,6 +293,7 @@ export async function apply(ctx, config = {}) {
         if (header.origin === 'subagent' || header.origin === 'side') continue
         const conversation = conversationState(workspace, header.id)
         sessions.push({
+          paused:paused.has(header.id),
           id: header.id,
           title: titles.get(header.id) || null,
           createdAt: Number.isFinite(header.createdAt) ? header.createdAt : 0,
@@ -288,6 +311,7 @@ export async function apply(ctx, config = {}) {
         createdAt: workspace.createdAt,
         updatedAt: workspace.updatedAt,
         independent,
+        locked:transactions.locked(workspace),
         lastOutcome: store.projectOutcome(workspace.id),
         sessions,
       }
@@ -301,6 +325,7 @@ export async function apply(ctx, config = {}) {
       },
       engine: {
         name: ENGINE_PACKAGE,
+        source: engine.source ?? null,
         available: engine.available,
         version: engine.version,
         reason: engine.reason,
@@ -389,7 +414,21 @@ export async function apply(ctx, config = {}) {
     return { ...unlink, ...revocation }
   }
 
+  transactions=recovery({dataDir,store,usesPool,linkToSharedPool,leaveSharedPool,unlinkFromSharedPool,sharedPoolRoot})
   const host = {
+    async maintain({workspaceId,op,id}){
+      const w=requireWorkspace(workspaceId)
+      if(op==='retry')await transactions.retry(w)
+      if(op==='resume'&&transactions.locked(w))throw new MemoryStoreError('RECOVERY','请先完成异常恢复')
+      if(op==='pause'||op==='resume'){
+        if(engine.source!=='bundled'||!w.getSessionHeaders().some(h=>h.id===id))throw new MemoryStoreError('INVALID_SESSION','需要内置引擎和有效对话')
+        if(op==='pause')paused.add(id)
+        else paused.delete(id)
+        return {}
+      }
+      return transactions.manage(w,op,id)
+    },
+    bundledPanel: () => engine.available && engine.source === 'bundled',
     snapshot,
     scopeFor,
     setTrainingUploadAllowed(allowed) {
@@ -415,23 +454,9 @@ export async function apply(ctx, config = {}) {
       let warning = null
       const independent = input.independent !== false
       try {
-        if (!independent) {
-          linkResult = linkToSharedPool(workspace)
-          store.setProjectIndependent(workspace.id, false)
-          store.recordProjectOutcome(workspace.id, {
-            action: 'join', status: linkResult?.status || '', backupPath: linkResult?.backupPath || null, at: Date.now(),
-          })
-        } else {
-          // A directory previously used by a shared workspace may still carry
-          // its junction. A new independent project must not silently join it.
-          if (usesPool(workspace)) leaveResult = await leaveSharedPool(workspace)
-          store.setProjectIndependent(workspace.id, true)
-          if (leaveResult) {
-            store.recordProjectOutcome(workspace.id, {
-              action: 'leave', status: leaveResult.status || '', revoked: leaveResult.revoked || 0, at: Date.now(),
-            })
-          }
-        }
+        if(!independent)linkResult=await transactions.change(workspace,false)
+        else if(usesPool(workspace))leaveResult=await transactions.change(workspace,true)
+        else store.setProjectIndependent(workspace.id,true)
       } catch (error) {
         // The workspace is already registered. Keep that successful outcome
         // rather than rejecting the whole request: a retry would only hit the
@@ -462,25 +487,13 @@ export async function apply(ctx, config = {}) {
       let linkStatus = null
       let revoked = 0
       if (typeof input.independent === 'boolean') {
+        if(transactions.locked(workspace))throw new MemoryStoreError('RECOVERY','请先完成异常恢复')
         const currentlyIndependent = projectIndependent(workspace)
         if (currentlyIndependent !== input.independent) {
-          if (input.independent) {
-            const result = await leaveSharedPool(workspace)
-            linkStatus = result.status || null
-            revoked = result.revoked || 0
-            store.setProjectIndependent(workspace.id, true)
-            store.recordProjectOutcome(workspace.id, {
-              action: 'leave', status: linkStatus || '', revoked, at: Date.now(),
-            })
-          } else {
-            const result = linkToSharedPool(workspace)
-            backupPath = result.backupPath || null
-            linkStatus = result.status || null
-            store.setProjectIndependent(workspace.id, false)
-            store.recordProjectOutcome(workspace.id, {
-              action: 'join', status: linkStatus || '', backupPath, at: Date.now(),
-            })
-          }
+          const result=await transactions.change(workspace,input.independent)
+          linkStatus=result.status
+          backupPath=result.backupPath||null
+          revoked=result.revoked||0
         } else if (input.independent === true) {
           // The engine may have created its root lazily but there is no link.
           store.setProjectIndependent(workspace.id, true)
@@ -517,19 +530,16 @@ export async function apply(ctx, config = {}) {
     },
   }
 
-  // Build the shared link for a policy recorded as shared if a previous
-  // switch was interrupted. This is deliberately conservative: when a real
-  // independent directory already exists where a junction should be, the
-  // link helper preserves it as a backup rather than merging memories.
-  for (const workspace of workspaceList()) {
-    if (store.projectIndependent(workspace.id)) continue
-    if (usesPool(workspace)) continue
-    try { linkToSharedPool(workspace) } catch (error) {
-      logger?.warn?.(`project-memory: could not restore shared link for ${workspace.id}: ${error.message}`)
-    }
+  for(const workspace of workspaceList()){
+    try{await transactions.recover(workspace)}catch(error){logger?.warn?.('project-memory recovery: '+error.message)}
   }
 
   const handler = createApiHandler(host)
+  registerEnvironment(ctx, add => add('engine',engine.available,'engine'),async()=>{
+    const sources={policy:stateFile,pool:sharedPoolRoot}
+    for(const w of workspaceList())if(!usesPool(w)&&!transactions.locked(w))sources['project-'+Buffer.from(w.id).toString('hex')]=projectMemoryRoot(w.path)
+    return sources
+  })
   ctx.effect(
     () => ctx.webServer.register({
       kind: 'prefix',
