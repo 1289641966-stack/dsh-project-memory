@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-project-memory",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "private": true,
   "description": "Project memory boundaries with bundled dsh-ai-for-memory 0.8.9, shared memory pools and session privacy controls.",
   "type": "module",
